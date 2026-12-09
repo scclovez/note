@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SparkNote</string>
+
+    <!-- Navigation -->
+    <string name="nav_notes">Notes</string>
+    <string name="nav_archive">Archive</string>
+    <string name="nav_trash">Recycle Bin</string>
+    <string name="nav_tags">Tags</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_menu">Open menu</string>
+    <string name="action_back">Back</string>
+
+    <!-- Home -->
+    <string name="search_notes_hint">Search notes, #tags, checklists…</string>
+    <string name="clear_search">Clear search</string>
+    <string name="layout_grid">Switch to grid view</string>
+    <string name="layout_list">Switch to list view</string>
+    <string name="filter_all">All</string>
+    <string name="section_pinned">Pinned</string>
+    <string name="section_others">Others</string>
+    <string name="empty_notes_title">Capture your first spark</string>
+    <string name="empty_notes_subtitle">Tap + to jot down an idea, checklist, or photo. Use #tags anywhere to organize effortlessly.</string>
+    <string name="empty_search_title">No matching notes</string>
+    <string name="empty_search_subtitle">Try another keyword or clear active tag filters.</string>
+    <string name="fab_new_note">New note</string>
+    <string name="fab_new_checklist">Quick checklist</string>
+    <string name="selected_count">%1$d selected</string>
+
+    <!-- Actions -->
+    <string name="action_pin">Pin</string>
+    <string name="action_unpin">Unpin</string>
+    <string name="action_color">Color</string>
+    <string name="action_tags">Tags</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_unarchive">Unarchive</string>
+    <string name="action_delete">Move to bin</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_delete_forever">Delete forever</string>
+    <string name="action_empty_trash">Empty bin</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_save">Save</string>
+    <string name="action_add">Add</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_share_text">Share as text</string>
+    <string name="action_export_markdown">Export Markdown</string>
+    <string name="action_more">More options</string>
+    <string name="action_close">Close</string>
+
+    <!-- Snackbars -->
+    <string name="msg_archived">Note archived</string>
+    <string name="msg_archived_plural">%1$d notes archived</string>
+    <string name="msg_unarchived">Note restored to notes</string>
+    <string name="msg_trashed">Moved to Recycle Bin</string>
+    <string name="msg_trashed_plural">%1$d notes moved to Recycle Bin</string>
+    <string name="msg_restored">Note restored</string>
+    <string name="msg_deleted_forever">Deleted permanently</string>
+    <string name="msg_empty_discarded">Empty note discarded</string>
+    <string name="msg_reminder_set">Reminder set for %1$s</string>
+    <string name="msg_reminder_cleared">Reminder cleared</string>
+    <string name="msg_exported_md">Markdown exported</string>
+    <string name="msg_export_failed">Export failed: %1$s</string>
+    <string name="msg_backup_success">Backup saved successfully</string>
+    <string name="msg_restore_success">Backup restored (%1$d notes imported)</string>
+    <string name="msg_backup_failed">Operation failed: %1$s</string>
+
+    <!-- Editor -->
+    <string name="editor_title_hint">Title</string>
+    <string name="editor_body_hint">Write a note… Use #tags or light Markdown (**bold**, `code`)</string>
+    <string name="editor_checklist_header">Checklist</string>
+    <string name="editor_add_checklist_item">Add checklist item</string>
+    <string name="editor_checklist_item_hint">To-do item…</string>
+    <string name="editor_hide_checked">Hide completed (%1$d)</string>
+    <string name="editor_show_checked">Show completed (%1$d)</string>
+    <string name="editor_move_up">Move up</string>
+    <string name="editor_move_down">Move down</string>
+    <string name="editor_remove_item">Remove item</string>
+    <string name="editor_add_image_gallery">Gallery</string>
+    <string name="editor_add_image_camera">Camera</string>
+    <string name="editor_preview_mode">Markdown preview</string>
+    <string name="editor_edit_mode">Edit mode</string>
+    <string name="editor_reminder">Reminder</string>
+    <string name="editor_edited_at">Edited %1$s</string>
+    <string name="editor_empty_preview">Nothing to preview yet.</string>
+    <string name="editor_shared_received">Shared content ready to save</string>
+    <string name="editor_move_checklist">Show checklist</string>
+
+    <!-- Note Colors -->
+    <string name="color_sheet_title">Card color</string>
+    <string name="color_default">Default</string>
+    <string name="color_coral">Coral</string>
+    <string name="color_amber">Amber</string>
+    <string name="color_sage">Sage</string>
+    <string name="color_sky">Sky</string>
+    <string name="color_lavender">Lavender</string>
+    <string name="color_rose">Rose</string>
+    <string name="color_sand">Sand</string>
+
+    <!-- Tags -->
+    <string name="tags_sheet_title">Manage note tags</string>
+    <string name="tags_new_hint">New tag name…</string>
+    <string name="tags_inline_badge">Inline</string>
+    <string name="tags_empty_title">No tags yet</string>
+    <string name="tags_empty_subtitle">Add #tags directly in any note or create one below.</string>
+    <string name="tags_note_count">%1$d notes</string>
+    <string name="tags_rename_title">Rename tag</string>
+    <string name="tags_delete_title">Delete tag #%1$s?</string>
+    <string name="tags_delete_message">This removes the tag association from notes, while keeping the notes themselves.</string>
+    <string name="tags_create_button">New tag</string>
+
+    <!-- Reminders & Notifications -->
+    <string name="reminder_dialog_title">Set reminder</string>
+    <string name="reminder_preset_1h">In 1 hour</string>
+    <string name="reminder_preset_tonight">Tonight 20:00</string>
+    <string name="reminder_preset_tomorrow">Tomorrow 09:00</string>
+    <string name="reminder_pick_date_time">Pick date &amp; time</string>
+    <string name="reminder_clear">Clear reminder</string>
+    <string name="reminder_past_error">Please choose a future time</string>
+    <string name="reminder_channel_name">Note Reminders</string>
+    <string name="reminder_channel_desc">Scheduled notifications for SparkNote reminders</string>
+    <string name="reminder_notification_fallback_title">SparkNote Reminder</string>
+    <string name="reminder_notification_fallback_body">Tap to view your note</string>
+    <string name="reminder_permission_needed">Notification permission is needed to show reminders</string>
+
+    <!-- Archive & Trash -->
+    <string name="archive_empty_title">Archive is empty</string>
+    <string name="archive_empty_subtitle">Archived notes stay out of your main feed while remaining searchable.</string>
+    <string name="trash_banner">Notes in the Recycle Bin are automatically deleted after 30 days.</string>
+    <string name="trash_empty_title">Recycle Bin is empty</string>
+    <string name="trash_empty_subtitle">Deleted notes stay here for 30 days before permanent removal.</string>
+    <string name="trash_days_left">%1$d days left</string>
+    <string name="trash_empty_confirm_title">Empty Recycle Bin?</string>
+    <string name="trash_empty_confirm_message">All %1$d notes and their attachments will be permanently deleted.</string>
+    <string name="trash_delete_forever_title">Delete forever?</string>
+    <string name="trash_delete_forever_message">This action cannot be undone.</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic color (Material You)</string>
+    <string name="settings_dynamic_color_desc">Adapt colors from your wallpaper on Android 12+</string>
+    <string name="settings_default_layout">Default layout</string>
+    <string name="settings_layout_grid">2-column grid</string>
+    <string name="settings_layout_list">Single-column list</string>
+    <string name="settings_backup_section">Backup &amp; Export</string>
+    <string name="settings_backup_zip">Export full backup (.zip)</string>
+    <string name="settings_backup_zip_desc">Includes all notes, tags, checklists, and images</string>
+    <string name="settings_restore_zip">Restore from backup (.zip)</string>
+    <string name="settings_restore_zip_desc">Imports notes and images from a SparkNote backup archive</string>
+    <string name="settings_export_md_zip">Export all as Markdown (.zip)</string>
+    <string name="settings_export_md_zip_desc">Portable .md files and images folder</string>
+    <string name="settings_about">About &amp; Storage</string>
+    <string name="settings_storage_usage">Image storage used: %1$s</string>
+    <string name="settings_version">Version %1$s</string>
+</resources>
