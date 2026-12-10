@@ -22,3 +22,16 @@ enum class LayoutMode {
         }
     }
 }
+
+enum class NoteSortOrder {
+    UPDATED_DESC,
+    CREATED_DESC,
+    TITLE_ASC,
+    COLOR;
+
+    companion object {
+        fun fromName(name: String?): NoteSortOrder {
+            return entries.firstOrNull { it.name == name } ?: UPDATED_DESC
+        }
+    }
+}

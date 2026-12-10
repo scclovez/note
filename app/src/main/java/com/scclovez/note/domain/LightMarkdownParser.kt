@@ -22,20 +22,36 @@ object LightMarkdownParser {
     private val HEADING_REGEX = Regex("""(?m)^(#{1,3})\s+(.+)$""")
     private val QUOTE_REGEX = Regex("""(?m)^>\s?(.*)$""")
 
+    fun highlightPlainText(
+        source: String,
+        query: String,
+        highlightBgColor: Color,
+        highlightTextColor: Color = Color.Unspecified
+    ): AnnotatedString {
+        if (source.isEmpty() || query.isBlank()) return AnnotatedString(source)
+        return buildAnnotatedString {
+            append(source)
+            applyQueryHighlights(source, query.trim(), highlightBgColor, highlightTextColor)
+        }
+    }
+
     /**
      * Builds a clean rendered AnnotatedString (for preview mode and note cards) where
-     * Markdown delimiters are stripped while #tags and inline styling are highlighted.
+     * Markdown delimiters are stripped while #tags, inline styling, and search matches are highlighted.
      */
     fun toRenderedAnnotatedString(
         source: String,
         tagColor: Color,
         codeBgColor: Color,
-        quoteColor: Color
+        quoteColor: Color,
+        highlightQuery: String = "",
+        highlightBgColor: Color = Color.Unspecified,
+        highlightTextColor: Color = Color.Unspecified
     ): AnnotatedString {
         if (source.isEmpty()) return AnnotatedString("")
 
         val lines = source.split('\n')
-        return buildAnnotatedString {
+        val built = buildAnnotatedString {
             lines.forEachIndexed { lineIndex, rawLine ->
                 when {
                     rawLine.startsWith("### ") -> {
@@ -66,6 +82,38 @@ object LightMarkdownParser {
                 }
                 if (lineIndex < lines.lastIndex) append('\n')
             }
+        }
+
+        val trimmedQuery = highlightQuery.trim()
+        if (trimmedQuery.isEmpty() || highlightBgColor == Color.Unspecified) return built
+
+        return buildAnnotatedString {
+            append(built)
+            applyQueryHighlights(built.text, trimmedQuery, highlightBgColor, highlightTextColor)
+        }
+    }
+
+    private fun AnnotatedString.Builder.applyQueryHighlights(
+        text: String,
+        query: String,
+        bgColor: Color,
+        fgColor: Color
+    ) {
+        if (query.isEmpty()) return
+        var startIndex = 0
+        while (startIndex < text.length) {
+            val found = text.indexOf(query, startIndex = startIndex, ignoreCase = true)
+            if (found < 0) break
+            addStyle(
+                SpanStyle(
+                    background = bgColor,
+                    color = fgColor,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                found,
+                found + query.length
+            )
+            startIndex = found + query.length
         }
     }
 

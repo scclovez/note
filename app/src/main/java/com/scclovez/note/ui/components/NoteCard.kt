@@ -1,5 +1,8 @@
 package com.scclovez.note.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -12,6 +15,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,19 +32,28 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.scclovez.note.data.local.entity.ImageAttachmentEntity
 import com.scclovez.note.data.local.entity.NoteWithDetails
 import com.scclovez.note.data.model.NoteColor
 import com.scclovez.note.domain.LightMarkdownParser
@@ -58,76 +72,92 @@ fun NoteCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleChecklistItem: ((Long, Boolean) -> Unit)? = null,
+    searchQuery: String = "",
     footerExtra: String? = null,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
+    val haptic = LocalHapticFeedback.current
     val note = noteWithDetails.note
     val noteColor = NoteColor.fromId(note.colorId)
-    val defaultSurface = MaterialTheme.colorScheme.surfaceContainerLow
-    val cardBg = noteColor.containerColor(isDark, defaultSurface)
+
+    val defaultGlass = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
+    } else {
+        Color.White.copy(alpha = 0.92f)
+    }
+    val cardBg = noteColor.containerColor(isDark, defaultGlass).let { base ->
+        if (noteColor == NoteColor.DEFAULT) base else base.copy(alpha = if (isDark) 0.92f else 0.96f)
+    }
+    val accentColor = noteColor.accentColor(isDark, MaterialTheme.colorScheme.primary)
+
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "cardSelectScale"
+    )
 
     val borderStroke = when {
         isSelected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        noteColor == NoteColor.DEFAULT -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        else -> BorderStroke(1.dp, cardBg.copy(alpha = 0.7f))
+        noteColor == NoteColor.DEFAULT -> BorderStroke(1.dp, glassBorderBrush(isDark, accentColor))
+        else -> BorderStroke(1.dp, accentColor.copy(alpha = if (isDark) 0.32f else 0.22f))
     }
 
-    val tagColor = MaterialTheme.colorScheme.primary
-    val codeBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    val tagColor = accentColor
+    val codeBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
     val quoteColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val highlightBg = MaterialTheme.colorScheme.tertiaryContainer
+    val highlightFg = MaterialTheme.colorScheme.onTertiaryContainer
 
-    val renderedBody = remember(note.content, tagColor, codeBg, quoteColor) {
+    val renderedTitle = remember(note.title, searchQuery, highlightBg, highlightFg) {
+        LightMarkdownParser.highlightPlainText(
+            source = note.title,
+            query = searchQuery,
+            highlightBgColor = highlightBg,
+            highlightTextColor = highlightFg
+        )
+    }
+
+    val renderedBody = remember(note.content, searchQuery, tagColor, codeBg, quoteColor, highlightBg, highlightFg) {
         LightMarkdownParser.toRenderedAnnotatedString(
             source = note.content,
             tagColor = tagColor,
             codeBgColor = codeBg,
-            quoteColor = quoteColor
+            quoteColor = quoteColor,
+            highlightQuery = searchQuery,
+            highlightBgColor = highlightBg,
+            highlightTextColor = highlightFg
         )
     }
 
     val images = noteWithDetails.orderedImages
     val checklist = noteWithDetails.orderedChecklist
+    val completedCount = checklist.count { it.isChecked }
+    val relativeTime = formatRelativeTime(note.updatedAt)
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .scale(scale)
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = onLongClick
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
             ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = borderStroke
+        border = borderStroke,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column {
             if (images.isNotEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    AsyncImage(
-                        model = imageFileResolver(images.first().fileName),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 10f)
-                    )
-                    if (images.size > 1) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = "+${images.size - 1}",
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
+                BentoImageCollage(
+                    images = images,
+                    imageFileResolver = imageFileResolver
+                )
             }
 
             Column(
@@ -142,7 +172,7 @@ fun NoteCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = note.title,
+                            text = renderedTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
@@ -157,12 +187,19 @@ fun NoteCard(
                                 modifier = Modifier.size(18.dp)
                             )
                         } else if (note.isPinned) {
-                            Icon(
-                                imageVector = Icons.Filled.PushPin,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = accentColor.copy(alpha = 0.14f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PushPin,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier
+                                        .padding(4.dp)
+                                        .size(13.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -178,18 +215,58 @@ fun NoteCard(
                 }
 
                 if (checklist.isNotEmpty()) {
-                    val previewItems = checklist.take(4)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val progress by animateFloatAsState(
+                        targetValue = completedCount.toFloat() / checklist.size.toFloat(),
+                        label = "checklistProgress"
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                color = accentColor,
+                                trackColor = accentColor.copy(alpha = 0.16f),
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(4.dp)
+                            )
+                            Text(
+                                text = "$completedCount/${checklist.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accentColor
+                            )
+                        }
+
+                        val previewItems = checklist.take(4)
                         previewItems.forEach { item ->
+                            val highlightedItem = remember(item.text, searchQuery, highlightBg, highlightFg) {
+                                LightMarkdownParser.highlightPlainText(
+                                    source = item.text,
+                                    query = searchQuery,
+                                    highlightBgColor = highlightBg,
+                                    highlightTextColor = highlightFg
+                                )
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
                                     .then(
                                         if (onToggleChecklistItem != null) {
                                             Modifier.combinedClickable(
-                                                onClick = { onToggleChecklistItem(item.id, !item.isChecked) },
-                                                onLongClick = onLongClick
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleChecklistItem(item.id, !item.isChecked)
+                                                },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onLongClick()
+                                                }
                                             )
                                         } else {
                                             Modifier
@@ -204,7 +281,7 @@ fun NoteCard(
                                     },
                                     contentDescription = null,
                                     tint = if (item.isChecked) {
-                                        MaterialTheme.colorScheme.primary
+                                        accentColor
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
@@ -212,7 +289,7 @@ fun NoteCard(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = item.text,
+                                    text = highlightedItem,
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         textDecoration = if (item.isChecked) {
                                             TextDecoration.LineThrough
@@ -221,7 +298,7 @@ fun NoteCard(
                                         }
                                     ),
                                     color = if (item.isChecked) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                     } else {
                                         MaterialTheme.colorScheme.onSurface
                                     },
@@ -250,12 +327,12 @@ fun NoteCard(
                                 SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(reminderMillis))
                             }
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f)
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.8f)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.NotificationsActive,
@@ -276,14 +353,14 @@ fun NoteCard(
                         noteWithDetails.tags.take(3).forEach { tag ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accentColor.copy(alpha = if (isDark) 0.22f else 0.12f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
                                     text = "#${tag.name}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = accentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -299,16 +376,118 @@ fun NoteCard(
                         }
 
                         if (footerExtra != null) {
-                            Spacer(modifier = Modifier.height(2.dp))
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.errorContainer
                             ) {
                                 Text(
                                     text = footerExtra,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = relativeTime,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoImageCollage(
+    images: List<ImageAttachmentEntity>,
+    imageFileResolver: (String) -> File
+) {
+    val gap = 2.dp
+    when (images.size) {
+        1 -> {
+            AsyncImage(
+                model = imageFileResolver(images[0].fileName),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 10f)
+            )
+        }
+        2 -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(126.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                images.take(2).forEach { img ->
+                    AsyncImage(
+                        model = imageFileResolver(img.fileName),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+        else -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(136.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                AsyncImage(
+                    model = imageFileResolver(images[0].fileName),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .fillMaxHeight()
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    AsyncImage(
+                        model = imageFileResolver(images[1].fileName),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        AsyncImage(
+                            model = imageFileResolver(images[2].fileName),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (images.size > 3) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = "+${images.size - 3}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White
                                 )
                             }
                         }

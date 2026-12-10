@@ -4,6 +4,7 @@
 
     <!-- Navigation -->
     <string name="nav_notes">Notes</string>
+    <string name="nav_vault">Vault</string>
     <string name="nav_archive">Archive</string>
     <string name="nav_trash">Recycle Bin</string>
     <string name="nav_tags">Tags</string>
@@ -11,21 +12,41 @@
     <string name="nav_menu">Open menu</string>
     <string name="action_back">Back</string>
 
-    <!-- Home -->
+    <!-- Home & Filtering -->
     <string name="search_notes_hint">Search notes, #tags, checklists…</string>
     <string name="clear_search">Clear search</string>
     <string name="layout_grid">Switch to grid view</string>
     <string name="layout_list">Switch to list view</string>
     <string name="filter_all">All</string>
+    <string name="filter_toggle">Filters</string>
+    <string name="filter_has_checklist">Checklist</string>
+    <string name="filter_has_images">Images</string>
+    <string name="filter_has_reminder">Reminder</string>
+    <string name="filter_clear">Clear</string>
+    <string name="sort_title">Sort by</string>
+    <string name="sort_updated">Recently edited</string>
+    <string name="sort_created">Date created</string>
+    <string name="sort_title_asc">Title A–Z</string>
+    <string name="sort_color">Card color</string>
+    <string name="home_stats_summary">%1$d notes · %2$d pinned</string>
+    <string name="home_stats_tasks">%1$d open tasks</string>
     <string name="section_pinned">Pinned</string>
     <string name="section_others">Others</string>
     <string name="empty_notes_title">Capture your first spark</string>
     <string name="empty_notes_subtitle">Tap + to jot down an idea, checklist, or photo. Use #tags anywhere to organize effortlessly.</string>
     <string name="empty_search_title">No matching notes</string>
-    <string name="empty_search_subtitle">Try another keyword or clear active tag filters.</string>
+    <string name="empty_search_subtitle">Try another keyword or clear active tag and facet filters.</string>
     <string name="fab_new_note">New note</string>
     <string name="fab_new_checklist">Quick checklist</string>
     <string name="selected_count">%1$d selected</string>
+
+    <!-- Relative Time -->
+    <string name="time_just_now">Just now</string>
+    <string name="time_minutes_ago">%1$dm ago</string>
+    <string name="time_hours_ago">%1$dh ago</string>
+    <string name="time_yesterday">Yesterday</string>
+    <string name="time_same_year">%1$d/%2$d</string>
+    <string name="time_older_date">%1$d/%2$d/%3$d</string>
 
     <!-- Actions -->
     <string name="action_pin">Pin</string>
@@ -86,6 +107,18 @@
     <string name="editor_empty_preview">Nothing to preview yet.</string>
     <string name="editor_shared_received">Shared content ready to save</string>
     <string name="editor_move_checklist">Show checklist</string>
+    <string name="editor_undo">Undo</string>
+    <string name="editor_redo">Redo</string>
+    <string name="editor_sink_completed">Sink completed</string>
+    <string name="editor_stats_label">%1$d chars · %2$d words</string>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
+    <string name="format_code">Inline code</string>
+    <string name="format_heading">Heading</string>
+    <string name="format_quote">Quote</string>
+    <string name="format_bullet">Bullet list</string>
+    <string name="format_strike">Strikethrough</string>
+    <string name="format_hashtag">Insert #tag</string>
 
     <!-- Note Colors -->
     <string name="color_sheet_title">Card color</string>
@@ -147,6 +180,8 @@
     <string name="settings_default_layout">Default layout</string>
     <string name="settings_layout_grid">2-column grid</string>
     <string name="settings_layout_list">Single-column list</string>
+    <string name="settings_sink_completed">Sink completed checklist items</string>
+    <string name="settings_sink_completed_desc">Automatically move checked tasks to the bottom</string>
     <string name="settings_backup_section">Backup &amp; Export</string>
     <string name="settings_backup_zip">Export full backup (.zip)</string>
     <string name="settings_backup_zip_desc">Includes all notes, tags, checklists, and images</string>

@@ -1,6 +1,8 @@
 package com.scclovez.note.ui.screens.editor
 
 import android.net.Uri
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -12,22 +14,30 @@ import com.scclovez.note.data.local.entity.NoteWithDetails
 import com.scclovez.note.data.local.entity.TagEntity
 import com.scclovez.note.data.local.entity.TagWithCount
 import com.scclovez.note.data.model.NoteColor
+import com.scclovez.note.data.preferences.UserPreferencesRepository
 import com.scclovez.note.data.repository.DraftChecklistItem
 import com.scclovez.note.data.repository.NoteRepository
 import com.scclovez.note.data.storage.ImageStorageManager
 import com.scclovez.note.domain.HashtagParser
 import com.scclovez.note.domain.MarkdownExporter
+import com.scclovez.note.domain.MarkdownFormatAction
+import com.scclovez.note.domain.MarkdownFormatHelper
+import com.scclovez.note.domain.TextHistoryStack
+import com.scclovez.note.domain.TextStats
+import com.scclovez.note.domain.TextStatsHelper
 import com.scclovez.note.domain.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.util.UUID
+import kotlin.math.abs
 
 data class EditorChecklistRow(
     val localId: String = UUID.randomUUID().toString(),
@@ -38,7 +48,7 @@ data class EditorChecklistRow(
 data class EditorUiState(
     val noteId: Long? = null,
     val title: String = "",
-    val content: String = "",
+    val contentValue: TextFieldValue = TextFieldValue(""),
     val colorId: String = NoteColor.DEFAULT.id,
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
@@ -48,21 +58,37 @@ data class EditorUiState(
     val checklist: List<EditorChecklistRow> = emptyList(),
     val showChecklistSection: Boolean = false,
     val hideCompletedChecklist: Boolean = false,
+    val sinkCompletedChecklist: Boolean = true,
     val imageFileNames: List<String> = emptyList(),
     val manualTags: Set<String> = emptySet(),
     val inlineTags: Set<String> = emptySet(),
+    val activeHashtagQuery: HashtagParser.ActiveHashtagQuery? = null,
     val isPreviewMode: Boolean = false,
-    val isLoaded: Boolean = false
+    val isLoaded: Boolean = false,
+    val isBrandNewNote: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val pendingFocusChecklistId: String? = null
 ) {
+    val content: String get() = contentValue.text
+
+    val stats: TextStats
+        get() = TextStatsHelper.compute(
+            title = title,
+            content = contentValue.text,
+            checklistTexts = checklist.map { it.text }
+        )
+
     val hasContent: Boolean
         get() = title.isNotBlank() ||
-            content.isNotBlank() ||
+            contentValue.text.isNotBlank() ||
             checklist.any { it.text.isNotBlank() } ||
             imageFileNames.isNotEmpty()
 }
 
 class EditorViewModel(
     private val repository: NoteRepository,
+    private val preferencesRepository: UserPreferencesRepository,
     private val imageStorage: ImageStorageManager,
     private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
@@ -72,6 +98,9 @@ class EditorViewModel(
 
     val allTags: StateFlow<List<TagWithCount>> = repository.observeTagsWithCounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val historyStack = TextHistoryStack<TextFieldValue>(maxSize = 60)
+    private var lastSnapshotTimeMillis: Long = 0L
 
     private var initializedKey: String? = null
     private var pendingCameraFile: File? = null
@@ -89,8 +118,12 @@ class EditorViewModel(
         if (initializedKey == key) return
         initializedKey = key
         isDeletedOrDiscarded = false
+        historyStack.reset()
 
         viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val sinkCompleted = prefs.sinkCompletedChecklist
+
             if (noteId != null && noteId > 0L) {
                 val existing = repository.getNoteById(noteId)
                 if (existing != null) {
@@ -98,25 +131,32 @@ class EditorViewModel(
                     val inlineTagIds = refs.filter { it.isInline }.map { it.tagId }.toSet()
                     val manual = existing.tags.filter { it.id !in inlineTagIds }.map { it.name }.toSet()
                     val inline = HashtagParser.extractTags(existing.note.content).toSet()
+                    val bodyVal = TextFieldValue(
+                        text = existing.note.content,
+                        selection = TextRange(existing.note.content.length)
+                    )
+                    val loadedChecklist = existing.orderedChecklist.map {
+                        EditorChecklistRow(text = it.text, isChecked = it.isChecked)
+                    }
 
                     _uiState.value = EditorUiState(
                         noteId = existing.note.id,
                         title = existing.note.title,
-                        content = existing.note.content,
+                        contentValue = bodyVal,
                         colorId = existing.note.colorId,
                         isPinned = existing.note.isPinned,
                         isArchived = existing.note.isArchived,
                         isTrashed = existing.note.isTrashed,
                         reminderAt = existing.note.reminderAt,
                         updatedAt = existing.note.updatedAt,
-                        checklist = existing.orderedChecklist.map {
-                            EditorChecklistRow(text = it.text, isChecked = it.isChecked)
-                        },
+                        checklist = orderChecklist(loadedChecklist, sinkCompleted),
                         showChecklistSection = existing.checklistItems.isNotEmpty(),
+                        sinkCompletedChecklist = sinkCompleted,
                         imageFileNames = existing.orderedImages.map { it.fileName },
                         manualTags = manual,
                         inlineTags = inline,
-                        isLoaded = true
+                        isLoaded = true,
+                        isBrandNewNote = false
                     )
                     return@launch
                 }
@@ -128,16 +168,20 @@ class EditorViewModel(
             val bodyText = sharedText.orEmpty()
             val inline = HashtagParser.extractTags(bodyText).toSet()
             val initialChecklist = if (startWithChecklist) listOf(EditorChecklistRow()) else emptyList()
+            val firstChecklistId = initialChecklist.firstOrNull()?.localId
 
             _uiState.value = EditorUiState(
                 noteId = null,
                 title = sharedTitle.orEmpty(),
-                content = bodyText,
+                contentValue = TextFieldValue(bodyText, TextRange(bodyText.length)),
                 checklist = initialChecklist,
                 showChecklistSection = startWithChecklist,
+                sinkCompletedChecklist = sinkCompleted,
                 imageFileNames = importedImages,
                 inlineTags = inline,
-                isLoaded = true
+                isLoaded = true,
+                isBrandNewNote = sharedText.isNullOrEmpty() && sharedImageUris.isEmpty(),
+                pendingFocusChecklistId = if (startWithChecklist) firstChecklistId else null
             )
         }
     }
@@ -148,19 +192,91 @@ class EditorViewModel(
         _uiState.update { it.copy(title = title) }
     }
 
-    fun onContentChange(content: String) {
-        val inline = HashtagParser.extractTags(content).toSet()
-        _uiState.update { it.copy(content = content, inlineTags = inline) }
+    fun onContentValueChange(newValue: TextFieldValue) {
+        val current = _uiState.value.contentValue
+        if (newValue.text != current.text) {
+            val now = System.currentTimeMillis()
+            val lenDelta = abs(newValue.text.length - current.lengthCharCount())
+            val boundaryTyped = newValue.text.getOrNull((newValue.selection.start - 1).coerceAtLeast(0))
+                ?.let { it == ' ' || it == '\n' } == true
+            if (now - lastSnapshotTimeMillis > 650L || lenDelta > 1 || boundaryTyped || !historyStack.canUndo) {
+                historyStack.push(current)
+                lastSnapshotTimeMillis = now
+            }
+        }
+        updateContentState(newValue)
     }
 
-    fun insertSnippet(snippet: String) {
-        val current = _uiState.value.content
-        val separator = if (current.isEmpty() || current.endsWith('\n') || current.endsWith(' ')) "" else " "
-        onContentChange(current + separator + snippet)
+    fun applyFormat(action: MarkdownFormatAction) {
+        val current = _uiState.value.contentValue
+        historyStack.push(current)
+        lastSnapshotTimeMillis = System.currentTimeMillis()
+        val result = MarkdownFormatHelper.apply(
+            text = current.text,
+            selectionStart = current.selection.start,
+            selectionEnd = current.selection.end,
+            action = action
+        )
+        updateContentState(
+            TextFieldValue(
+                text = result.text,
+                selection = TextRange(result.selectionStart, result.selectionEnd)
+            )
+        )
     }
+
+    fun applyHashtagSuggestion(tagName: String) {
+        val state = _uiState.value
+        val active = state.activeHashtagQuery ?: return
+        historyStack.push(state.contentValue)
+        lastSnapshotTimeMillis = System.currentTimeMillis()
+        val (updatedText, newCursor) = HashtagParser.applyHashtagSuggestion(
+            text = state.contentValue.text,
+            active = active,
+            tagName = tagName
+        )
+        updateContentState(
+            TextFieldValue(
+                text = updatedText,
+                selection = TextRange(newCursor)
+            )
+        )
+    }
+
+    fun undoContent() {
+        val current = _uiState.value.contentValue
+        val prev = historyStack.undo(current) ?: return
+        updateContentState(prev)
+    }
+
+    fun redoContent() {
+        val current = _uiState.value.contentValue
+        val next = historyStack.redo(current) ?: return
+        updateContentState(next)
+    }
+
+    private fun updateContentState(value: TextFieldValue) {
+        val inline = HashtagParser.extractTags(value.text).toSet()
+        val activeTag = if (value.selection.collapsed) {
+            HashtagParser.findActiveHashtag(value.text, value.selection.start)
+        } else {
+            null
+        }
+        _uiState.update {
+            it.copy(
+                contentValue = value,
+                inlineTags = inline,
+                activeHashtagQuery = activeTag,
+                canUndo = historyStack.canUndo,
+                canRedo = historyStack.canRedo
+            )
+        }
+    }
+
+    private fun TextFieldValue.lengthCharCount(): Int = text.length
 
     fun togglePreviewMode() {
-        _uiState.update { it.copy(isPreviewMode = !it.isPreviewMode) }
+        _uiState.update { it.copy(isPreviewMode = !it.isPreviewMode, activeHashtagQuery = null) }
     }
 
     fun togglePin() {
@@ -188,17 +304,46 @@ class EditorViewModel(
     fun enableChecklistSection() {
         _uiState.update { state ->
             val items = if (state.checklist.isEmpty()) listOf(EditorChecklistRow()) else state.checklist
-            state.copy(showChecklistSection = true, checklist = items)
+            state.copy(
+                showChecklistSection = true,
+                checklist = items,
+                pendingFocusChecklistId = if (state.checklist.isEmpty()) items.first().localId else null
+            )
         }
     }
 
     fun addChecklistItem() {
+        val newRow = EditorChecklistRow()
         _uiState.update { state ->
+            val updated = orderChecklist(state.checklist + newRow, state.sinkCompletedChecklist)
             state.copy(
                 showChecklistSection = true,
-                checklist = state.checklist + EditorChecklistRow()
+                checklist = updated,
+                pendingFocusChecklistId = newRow.localId
             )
         }
+    }
+
+    fun insertChecklistItemAfter(localId: String) {
+        val newRow = EditorChecklistRow()
+        _uiState.update { state ->
+            val list = state.checklist.toMutableList()
+            val idx = list.indexOfFirst { it.localId == localId }
+            if (idx >= 0) {
+                list.add(idx + 1, newRow)
+            } else {
+                list.add(newRow)
+            }
+            state.copy(
+                showChecklistSection = true,
+                checklist = list,
+                pendingFocusChecklistId = newRow.localId
+            )
+        }
+    }
+
+    fun clearPendingFocusChecklist() {
+        _uiState.update { it.copy(pendingFocusChecklistId = null) }
     }
 
     fun updateChecklistText(localId: String, text: String) {
@@ -213,12 +358,31 @@ class EditorViewModel(
 
     fun toggleChecklistChecked(localId: String) {
         _uiState.update { state ->
+            val toggled = state.checklist.map {
+                if (it.localId == localId) it.copy(isChecked = !it.isChecked) else it
+            }
+            state.copy(checklist = orderChecklist(toggled, state.sinkCompletedChecklist))
+        }
+    }
+
+    fun toggleSinkCompleted() {
+        val next = !_uiState.value.sinkCompletedChecklist
+        _uiState.update { state ->
             state.copy(
-                checklist = state.checklist.map {
-                    if (it.localId == localId) it.copy(isChecked = !it.isChecked) else it
-                }
+                sinkCompletedChecklist = next,
+                checklist = orderChecklist(state.checklist, next)
             )
         }
+        viewModelScope.launch {
+            preferencesRepository.setSinkCompletedChecklist(next)
+        }
+    }
+
+    private fun orderChecklist(list: List<EditorChecklistRow>, sinkCompleted: Boolean): List<EditorChecklistRow> {
+        if (!sinkCompleted) return list
+        val unchecked = list.filter { !it.isChecked }
+        val checked = list.filter { it.isChecked }
+        return unchecked + checked
     }
 
     fun removeChecklistItem(localId: String) {
@@ -327,14 +491,13 @@ class EditorViewModel(
         val state = _uiState.value
         if (!state.isLoaded) return state.noteId
         if (!state.hasContent) {
-            // If an existing note was cleared completely, move it to trash or keep? Keep existing unless trashed, discard new empty note.
             if (state.noteId == null) return null
         }
 
         val savedId = repository.saveNoteWithDetails(
             noteId = state.noteId,
             title = state.title,
-            content = state.content,
+            content = state.contentValue.text,
             colorId = state.colorId,
             isPinned = state.isPinned,
             isArchived = state.isArchived,
@@ -392,7 +555,7 @@ class EditorViewModel(
             note = NoteEntity(
                 id = state.noteId ?: 0L,
                 title = state.title,
-                content = state.content,
+                content = state.contentValue.text,
                 colorId = state.colorId,
                 isPinned = state.isPinned,
                 isArchived = state.isArchived,
@@ -416,6 +579,7 @@ class EditorViewModel(
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return EditorViewModel(
                         repository = container.noteRepository,
+                        preferencesRepository = container.preferencesRepository,
                         imageStorage = container.imageStorageManager,
                         reminderScheduler = container.reminderScheduler
                     ) as T

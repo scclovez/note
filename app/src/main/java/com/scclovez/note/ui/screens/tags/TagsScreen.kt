@@ -12,20 +12,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +32,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,6 +52,10 @@ import com.scclovez.note.AppContainer
 import com.scclovez.note.R
 import com.scclovez.note.data.local.entity.TagWithCount
 import com.scclovez.note.data.repository.NoteRepository
+import com.scclovez.note.ui.components.BentoGlowBackground
+import com.scclovez.note.ui.components.EmptyStateKind
+import com.scclovez.note.ui.components.GlassSurface
+import com.scclovez.note.ui.components.SparkEmptyIllustration
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -93,11 +97,9 @@ class TagsViewModel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagsScreen(
     viewModel: TagsViewModel,
-    onOpenDrawer: () -> Unit,
     onSelectTagToFilter: (Long) -> Unit
 ) {
     val tags by viewModel.tags.collectAsStateWithLifecycle()
@@ -105,100 +107,109 @@ fun TagsScreen(
     var editingTag by remember { mutableStateOf<TagWithCount?>(null) }
     var deletingTag by remember { mutableStateOf<TagWithCount?>(null) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.nav_menu))
-                    }
-                },
-                title = { Text(stringResource(R.string.nav_tags)) }
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showCreateDialog = true }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.tags_create_button))
-            }
-        }
-    ) { innerPadding ->
-        if (tags.isEmpty()) {
-            Box(
+    BentoGlowBackground {
+        Scaffold(
+            containerColor = Color.Transparent
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
+                    .padding(bottom = innerPadding.calculateBottomPadding())
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Filled.Tag,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
                     Text(
-                        text = stringResource(R.string.tags_empty_title),
-                        style = MaterialTheme.typography.titleMedium
+                        text = stringResource(R.string.nav_tags),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.tags_empty_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(tags, key = { it.id }) { tag ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectTagToFilter(tag.id) }
+                    FilledTonalIconButton(
+                        onClick = { showCreateDialog = true },
+                        shape = CircleShape
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Tag,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.tags_create_button)
+                        )
+                    }
+                }
+
+                if (tags.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 32.dp, end = 32.dp, bottom = 96.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            SparkEmptyIllustration(kind = EmptyStateKind.TAGS)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.tags_empty_title),
+                                style = MaterialTheme.typography.titleLarge
                             )
-                            Column(
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.tags_empty_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(tags, key = { it.id }) { tag ->
+                            GlassSurface(
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 12.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable { onSelectTagToFilter(tag.id) }
+                                    .animateItem()
                             ) {
-                                Text(
-                                    text = "#${tag.name}",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = stringResource(R.string.tags_note_count, tag.noteCount),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { editingTag = tag }) {
-                                Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_rename))
-                            }
-                            IconButton(onClick = { deletingTag = tag }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Tag,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${tag.name}",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.tags_note_count, tag.noteCount),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { editingTag = tag }) {
+                                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_rename))
+                                    }
+                                    IconButton(onClick = { deletingTag = tag }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
+                                    }
+                                }
                             }
                         }
                     }

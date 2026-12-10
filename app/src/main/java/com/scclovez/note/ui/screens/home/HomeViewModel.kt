@@ -8,9 +8,13 @@ import com.scclovez.note.data.local.entity.NoteWithDetails
 import com.scclovez.note.data.local.entity.TagWithCount
 import com.scclovez.note.data.model.LayoutMode
 import com.scclovez.note.data.model.NoteColor
+import com.scclovez.note.data.model.NoteSortOrder
 import com.scclovez.note.data.preferences.UserPreferences
+import com.scclovez.note.data.preferences.UserPreferencesRepository
 import com.scclovez.note.data.repository.NoteRepository
 import com.scclovez.note.data.storage.ImageStorageManager
+import com.scclovez.note.domain.NoteFilterCriteria
+import com.scclovez.note.domain.NoteQueryProcessor
 import com.scclovez.note.domain.reminder.ReminderScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,8 +32,13 @@ data class HomeUiState(
     val selectedTagId: Long? = null,
     val selectedNoteIds: Set<Long> = emptySet(),
     val layoutMode: LayoutMode = LayoutMode.STAGGERED_GRID,
+    val sortOrder: NoteSortOrder = NoteSortOrder.UPDATED_DESC,
+    val filterCriteria: NoteFilterCriteria = NoteFilterCriteria(),
     val pinnedNotes: List<NoteWithDetails> = emptyList(),
     val otherNotes: List<NoteWithDetails> = emptyList(),
+    val totalActiveCount: Int = 0,
+    val pinnedCount: Int = 0,
+    val openTasksCount: Int = 0,
     val tags: List<TagWithCount> = emptyList()
 ) {
     val isSelectionMode: Boolean get() = selectedNoteIds.isNotEmpty()
@@ -38,7 +47,7 @@ data class HomeUiState(
 
 class HomeViewModel(
     private val repository: NoteRepository,
-    private val preferencesRepository: com.scclovez.note.data.preferences.UserPreferencesRepository,
+    private val preferencesRepository: UserPreferencesRepository,
     private val imageStorage: ImageStorageManager,
     private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
@@ -46,6 +55,7 @@ class HomeViewModel(
     private val searchQuery = MutableStateFlow("")
     private val selectedTagId = MutableStateFlow<Long?>(null)
     private val selectedNoteIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val filterCriteria = MutableStateFlow(NoteFilterCriteria())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val notesFlow = combine(searchQuery, selectedTagId) { q, tagId -> q to tagId }
@@ -55,6 +65,7 @@ class HomeViewModel(
         searchQuery,
         selectedTagId,
         selectedNoteIds,
+        filterCriteria,
         notesFlow,
         repository.observeTagsWithCounts(),
         preferencesRepository.preferences
@@ -63,22 +74,30 @@ class HomeViewModel(
         val tagId = values[1] as Long?
         @Suppress("UNCHECKED_CAST")
         val selected = values[2] as Set<Long>
+        val criteria = values[3] as NoteFilterCriteria
         @Suppress("UNCHECKED_CAST")
-        val notes = values[3] as List<NoteWithDetails>
+        val rawNotes = values[4] as List<NoteWithDetails>
         @Suppress("UNCHECKED_CAST")
-        val tags = values[4] as List<TagWithCount>
-        val prefs = values[5] as UserPreferences
+        val tags = values[5] as List<TagWithCount>
+        val prefs = values[6] as UserPreferences
 
-        val pinned = notes.filter { it.note.isPinned }
-        val others = notes.filter { !it.note.isPinned }
+        val processed = NoteQueryProcessor.filterAndSort(rawNotes, criteria, prefs.sortOrder)
+        val pinned = processed.filter { it.note.isPinned }
+        val others = processed.filter { !it.note.isPinned }
+        val openTasks = rawNotes.sumOf { note -> note.checklistItems.count { !it.isChecked } }
 
         HomeUiState(
             searchQuery = query,
             selectedTagId = tagId,
             selectedNoteIds = selected,
             layoutMode = prefs.layoutMode,
+            sortOrder = prefs.sortOrder,
+            filterCriteria = criteria,
             pinnedNotes = pinned,
             otherNotes = others,
+            totalActiveCount = rawNotes.size,
+            pinnedCount = rawNotes.count { it.note.isPinned },
+            openTasksCount = openTasks,
             tags = tags
         )
     }.stateIn(
@@ -103,6 +122,34 @@ class HomeViewModel(
         viewModelScope.launch {
             preferencesRepository.setLayoutMode(next)
         }
+    }
+
+    fun setSortOrder(order: NoteSortOrder) {
+        viewModelScope.launch {
+            preferencesRepository.setSortOrder(order)
+        }
+    }
+
+    fun toggleColorFilter(colorId: String) {
+        filterCriteria.update { current ->
+            current.copy(colorId = if (current.colorId == colorId) null else colorId)
+        }
+    }
+
+    fun toggleChecklistFilter() {
+        filterCriteria.update { it.copy(onlyChecklist = !it.onlyChecklist) }
+    }
+
+    fun toggleImagesFilter() {
+        filterCriteria.update { it.copy(onlyImages = !it.onlyImages) }
+    }
+
+    fun toggleRemindersFilter() {
+        filterCriteria.update { it.copy(onlyReminders = !it.onlyReminders) }
+    }
+
+    fun clearFilters() {
+        filterCriteria.value = NoteFilterCriteria()
     }
 
     fun toggleNoteSelection(noteId: Long) {
@@ -138,6 +185,21 @@ class HomeViewModel(
         viewModelScope.launch {
             repository.setColor(ids, color.id)
             clearSelection()
+        }
+    }
+
+    fun archiveSingle(noteId: Long, onCompleted: (List<Long>) -> Unit) {
+        viewModelScope.launch {
+            repository.setArchived(listOf(noteId), true)
+            onCompleted(listOf(noteId))
+        }
+    }
+
+    fun trashSingle(noteId: Long, onCompleted: (List<Long>) -> Unit) {
+        viewModelScope.launch {
+            reminderScheduler.cancelReminder(noteId)
+            repository.moveToTrash(listOf(noteId))
+            onCompleted(listOf(noteId))
         }
     }
 

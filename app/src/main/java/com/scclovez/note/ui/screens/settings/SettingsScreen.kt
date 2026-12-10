@@ -14,18 +14,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -35,7 +36,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,8 @@ import com.scclovez.note.data.preferences.UserPreferences
 import com.scclovez.note.data.preferences.UserPreferencesRepository
 import com.scclovez.note.data.storage.ImageStorageManager
 import com.scclovez.note.domain.BackupManager
+import com.scclovez.note.ui.components.BentoGlowBackground
+import com.scclovez.note.ui.components.GlassSurface
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -87,6 +90,10 @@ class SettingsViewModel(
 
     fun setLayoutMode(mode: LayoutMode) {
         viewModelScope.launch { preferencesRepository.setLayoutMode(mode) }
+    }
+
+    fun setSinkCompletedChecklist(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setSinkCompletedChecklist(enabled) }
     }
 
     suspend fun calculateStorageBytes(): Long = imageStorage.calculateTotalBytes()
@@ -127,8 +134,7 @@ class SettingsViewModel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    viewModel: SettingsViewModel,
-    onOpenDrawer: () -> Unit
+    viewModel: SettingsViewModel
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -186,146 +192,179 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.nav_menu))
-                    }
-                },
-                title = { Text(stringResource(R.string.nav_settings)) }
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp)
-        ) {
-            SectionTitle(stringResource(R.string.settings_appearance))
-
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_theme),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                val themeOptions = listOf(
-                    ThemeMode.SYSTEM to R.string.settings_theme_system,
-                    ThemeMode.LIGHT to R.string.settings_theme_light,
-                    ThemeMode.DARK to R.string.settings_theme_dark
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    themeOptions.forEachIndexed { index, (mode, labelRes) ->
-                        SegmentedButton(
-                            selected = prefs.themeMode == mode,
-                            onClick = { viewModel.setThemeMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = themeOptions.size)
-                        ) {
-                            Text(stringResource(labelRes), maxLines = 1)
-                        }
-                    }
-                }
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
-                    supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = prefs.dynamicColor,
-                            onCheckedChange = viewModel::setDynamicColor
-                        )
-                    }
+    BentoGlowBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = 88.dp)
                 )
             }
-
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_default_layout),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                val layoutOptions = listOf(
-                    LayoutMode.STAGGERED_GRID to R.string.settings_layout_grid,
-                    LayoutMode.LIST to R.string.settings_layout_list
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    layoutOptions.forEachIndexed { index, (mode, labelRes) ->
-                        SegmentedButton(
-                            selected = prefs.layoutMode == mode,
-                            onClick = { viewModel.setLayoutMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = layoutOptions.size)
-                        ) {
-                            Text(stringResource(labelRes), maxLines = 1)
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            SectionTitle(stringResource(R.string.settings_backup_section))
-
-            val dateStamp = remember {
-                SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-            }
-
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.Backup, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.settings_backup_zip)) },
-                supportingContent = { Text(stringResource(R.string.settings_backup_zip_desc)) },
-                modifier = Modifier.clickable {
-                    exportZipLauncher.launch("sparknote_backup_$dateStamp.zip")
-                }
-            )
-
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.settings_restore_zip)) },
-                supportingContent = { Text(stringResource(R.string.settings_restore_zip_desc)) },
-                modifier = Modifier.clickable {
-                    restoreZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
-                }
-            )
-
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.settings_export_md_zip)) },
-                supportingContent = { Text(stringResource(R.string.settings_export_md_zip_desc)) },
-                modifier = Modifier.clickable {
-                    exportMdZipLauncher.launch("sparknote_markdown_$dateStamp.zip")
-                }
-            )
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            SectionTitle(stringResource(R.string.settings_about))
-
-            val formattedSize = remember(storageBytes) {
-                Formatter.formatShortFileSize(context, storageBytes)
-            }
-            Row(
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding())
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 128.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.settings_storage_usage, formattedSize),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = stringResource(R.string.nav_settings),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(horizontal = 4.dp, vertical = 10.dp)
                 )
+
+                SectionTitle(stringResource(R.string.settings_appearance))
+                GlassSurface(shape = RoundedCornerShape(22.dp)) {
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_theme),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val themeOptions = listOf(
+                                ThemeMode.SYSTEM to R.string.settings_theme_system,
+                                ThemeMode.LIGHT to R.string.settings_theme_light,
+                                ThemeMode.DARK to R.string.settings_theme_dark
+                            )
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                themeOptions.forEachIndexed { index, (mode, labelRes) ->
+                                    SegmentedButton(
+                                        selected = prefs.themeMode == mode,
+                                        onClick = { viewModel.setThemeMode(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = themeOptions.size)
+                                    ) {
+                                        Text(stringResource(labelRes), maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
+                                supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = prefs.dynamicColor,
+                                        onCheckedChange = viewModel::setDynamicColor
+                                    )
+                                }
+                            )
+                        }
+
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_default_layout),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val layoutOptions = listOf(
+                                LayoutMode.STAGGERED_GRID to R.string.settings_layout_grid,
+                                LayoutMode.LIST to R.string.settings_layout_list
+                            )
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                layoutOptions.forEachIndexed { index, (mode, labelRes) ->
+                                    SegmentedButton(
+                                        selected = prefs.layoutMode == mode,
+                                        onClick = { viewModel.setLayoutMode(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = layoutOptions.size)
+                                    ) {
+                                        Text(stringResource(labelRes), maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text(stringResource(R.string.settings_sink_completed)) },
+                            supportingContent = { Text(stringResource(R.string.settings_sink_completed_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = prefs.sinkCompletedChecklist,
+                                    onCheckedChange = viewModel::setSinkCompletedChecklist
+                                )
+                            }
+                        )
+                    }
+                }
+
+                SectionTitle(stringResource(R.string.settings_backup_section))
+                val dateStamp = remember {
+                    SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                }
+                GlassSurface(shape = RoundedCornerShape(22.dp)) {
+                    Column {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = { Icon(Icons.Filled.Backup, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.settings_backup_zip)) },
+                            supportingContent = { Text(stringResource(R.string.settings_backup_zip_desc)) },
+                            modifier = Modifier.clickable {
+                                exportZipLauncher.launch("sparknote_backup_$dateStamp.zip")
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        )
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.settings_restore_zip)) },
+                            supportingContent = { Text(stringResource(R.string.settings_restore_zip_desc)) },
+                            modifier = Modifier.clickable {
+                                restoreZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        )
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.settings_export_md_zip)) },
+                            supportingContent = { Text(stringResource(R.string.settings_export_md_zip_desc)) },
+                            modifier = Modifier.clickable {
+                                exportMdZipLauncher.launch("sparknote_markdown_$dateStamp.zip")
+                            }
+                        )
+                    }
+                }
+
+                SectionTitle(stringResource(R.string.settings_about))
+                GlassSurface(shape = RoundedCornerShape(22.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val formattedSize = remember(storageBytes) {
+                            Formatter.formatShortFileSize(context, storageBytes)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_storage_usage, formattedSize),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
-            Text(
-                text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
         }
     }
 }
@@ -336,6 +375,6 @@ private fun SectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier = Modifier.padding(horizontal = 6.dp)
     )
 }

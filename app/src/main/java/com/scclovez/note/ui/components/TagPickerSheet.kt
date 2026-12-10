@@ -53,7 +53,10 @@ fun TagPickerSheet(
         (allTags.map { it.name } + inlineTags + manualTags).distinct().sortedBy { it.lowercase() }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
